@@ -8,6 +8,10 @@ Fastify + PostgreSQL: los dos proyectos forman una aplicación completa.
 
 [![CI](../../actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml)
 
+**Demo en vivo:** [turnero-juancruz.vercel.app](https://turnero-juancruz.vercel.app) — probá
+[reservar un turno](https://turnero-juancruz.vercel.app/n/barberia-centro). La API corre en el
+plan gratuito de Render, así que la primera carga puede tardar ~30 s mientras se despierta.
+
 ![Página de reserva](docs/reserva-desktop.png)
 
 **Cuentas de demo:** `cliente@demo.com` y `duenio@demo.com`, con contraseña `password123`. En el
