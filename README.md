@@ -164,3 +164,9 @@ src/
   pages/        home, reserva, login/registro, mis reservas, panel del dueño
   test/         setup de Vitest, servidor MSW, helper de render
 ```
+
+## Sobre el desarrollo
+
+Lo desarrollé con asistencia de IA (Claude Code). Las decisiones de producto y de
+arquitectura son mías: el estado en la URL, la idempotencia, el manejo de zonas horarias y
+el flujo de pago. Cada cambio lo revisé, lo probé y lo mantengo yo.
