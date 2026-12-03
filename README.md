@@ -47,6 +47,26 @@ login hay botones para completarlas.
 
 <p align="center"><img src="docs/reserva-mobile.png" width="300" alt="Vista mobile" /></p>
 
+### Seña con Mercado Pago
+
+Si el servicio pide seña, el resumen la muestra y el botón pasa a "Reservar y pagar seña":
+
+![Reserva de un servicio con seña](docs/sena-reserva.png)
+
+Al reservar, el horario queda retenido y la app redirige al checkout. En la demo es un
+checkout simulado de la API, marcado como modo demo; con credenciales es el de Mercado Pago.
+
+<p align="center"><img src="docs/sena-checkout.png" width="360" alt="Checkout simulado de la seña" /></p>
+
+En "Mis reservas", una reserva sin pagar muestra cuánto falta para que se libere el horario y
+un botón para retomar el pago; al acreditarse pasa a "Seña pagada":
+
+![Mis reservas con una seña pagada y otra pendiente](docs/sena-mis-reservas.png)
+
+En la agenda del negocio, las reservas que esperan la seña se ven con borde punteado:
+
+![Agenda con una reserva pagada y otra esperando la seña](docs/sena-agenda.png)
+
 ---
 
 ## Decisiones técnicas
