@@ -9,8 +9,8 @@ export const business = {
   slug: "barberia-test",
   timezone: "America/Argentina/Buenos_Aires",
   services: [
-    { id: "s1", name: "Corte", durationMin: 30, priceCents: 1_200_000, active: true },
-    { id: "s2", name: "Corte + barba", durationMin: 45, priceCents: 1_800_000, active: true },
+    { id: "s1", name: "Corte", durationMin: 30, priceCents: 1_200_000, depositCents: null, active: true },
+    { id: "s2", name: "Corte + barba", durationMin: 45, priceCents: 1_800_000, depositCents: null, active: true },
   ],
   // Abierto todos los días para que el test no dependa de qué día se corre.
   rules: [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, startMinute: 540, endMinute: 780 })),

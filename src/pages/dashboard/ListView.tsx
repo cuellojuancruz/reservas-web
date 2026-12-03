@@ -7,6 +7,7 @@ import { keys, useAgenda, useCancelBooking } from "../../api/queries";
 import { Badge, Button, EmptyState, ErrorBox, Skeleton } from "../../components/ui";
 import { dayParts, formatTime, localDateKey, nextDays } from "../../lib/format";
 import { useNow } from "../../lib/useNow";
+import { cancelDepositNotice, depositBadge, displayStatus, isActive } from "../../lib/deposit";
 
 const DAYS = 14;
 
@@ -38,7 +39,7 @@ export function ListView({ business }: { business: OwnedBusiness }) {
 
   const now = useNow();
   const dayBookings = byDay.get(selected) ?? [];
-  const confirmedCount = (d: string) => (byDay.get(d) ?? []).filter((b) => b.status === "CONFIRMED").length;
+  const confirmedCount = (d: string) => (byDay.get(d) ?? []).filter((b) => isActive(b, now)).length;
 
   return (
     <div className="space-y-6">
@@ -91,8 +92,10 @@ export function ListView({ business }: { business: OwnedBusiness }) {
       ) : (
         <ol className="divide-y divide-slate-100 overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-slate-200">
           {dayBookings.map((b) => {
-            const cancelled = b.status === "CANCELLED";
+            const status = displayStatus(b, now);
+            const cancelled = !isActive(b, now);
             const past = new Date(b.startsAt).getTime() < now;
+            const deposit = depositBadge(b, now);
             return (
               <li key={b.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
                 <div className="flex items-center gap-4">
@@ -109,24 +112,29 @@ export function ListView({ business }: { business: OwnedBusiness }) {
                     </p>
                   </div>
                 </div>
-                {cancelled ? (
-                  <Badge tone="red">Cancelado</Badge>
-                ) : past ? (
-                  <Badge>Finalizado</Badge>
-                ) : (
-                  <Button
-                    variant="danger"
-                    onClick={() => {
-                      if (!window.confirm(`¿Cancelar el turno de ${b.customer?.name ?? "este cliente"}?`)) return;
-                      cancel.mutate(b.id, {
-                        onSuccess: () => toast.success("Turno cancelado"),
-                        onError: (err) => toast.error(err.message),
-                      });
-                    }}
-                  >
-                    Cancelar
-                  </Button>
-                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  {deposit && <Badge tone={deposit.tone}>{deposit.text}</Badge>}
+                  {cancelled ? (
+                    <Badge tone="red">{status === "EXPIRED" ? "Vencido" : "Cancelado"}</Badge>
+                  ) : past ? (
+                    <Badge>Finalizado</Badge>
+                  ) : (
+                    <Button
+                      variant="danger"
+                      onClick={() => {
+                        const notice = cancelDepositNotice(b, Date.now(), "business");
+                        const question = `¿Cancelar el turno de ${b.customer?.name ?? "este cliente"}?`;
+                        if (!window.confirm([question, notice].filter(Boolean).join("\n\n"))) return;
+                        cancel.mutate(b.id, {
+                          onSuccess: () => toast.success("Turno cancelado"),
+                          onError: (err) => toast.error(err.message),
+                        });
+                      }}
+                    >
+                      Cancelar
+                    </Button>
+                  )}
+                </div>
               </li>
             );
           })}

@@ -15,6 +15,7 @@ import {
 } from "../../lib/calendar";
 import { dayParts, formatTime, localDateKey } from "../../lib/format";
 import { useNow } from "../../lib/useNow";
+import { isActive, isAwaitingPayment } from "../../lib/deposit";
 import { BookingDialog } from "./BookingDialog";
 
 /** Alto de una hora en la grilla, en px. */
@@ -43,8 +44,8 @@ export function WeekView({ business }: { business: OwnedBusiness }) {
   const listKey = [...keys.agenda(business.id), from, to] as const;
 
   const bookings = useMemo(
-    () => (agenda.data ?? []).filter((b) => showCancelled || b.status === "CONFIRMED"),
-    [agenda.data, showCancelled],
+    () => (agenda.data ?? []).filter((b) => showCancelled || isActive(b, now)),
+    [agenda.data, showCancelled, now],
   );
 
   // Rango de horas visible: el horario de atención, ampliado si hay turnos fuera de él.
@@ -72,7 +73,7 @@ export function WeekView({ business }: { business: OwnedBusiness }) {
     return map;
   }, [bookings, tz]);
 
-  const weekTotal = bookings.filter((b) => b.status === "CONFIRMED").length;
+  const weekTotal = bookings.filter((b) => isActive(b, now)).length;
   const nowMinutes = localMinutes(new Date(now).toISOString(), tz);
 
   return (
@@ -218,21 +219,24 @@ export function WeekView({ business }: { business: OwnedBusiness }) {
                   const start = localMinutes(b.startsAt, tz);
                   const duration = (Date.parse(b.endsAt) - Date.parse(b.startsAt)) / 60_000;
                   const height = (duration / 60) * HOUR_PX;
-                  const cancelled = b.status === "CANCELLED";
+                  const cancelled = !isActive(b, now);
+                  const awaitingPayment = isAwaitingPayment(b, now);
                   const past = Date.parse(b.endsAt) < now;
                   return (
                     <button
                       key={b.id}
                       type="button"
                       onClick={() => setSelected(b)}
-                      aria-label={`${formatTime(b.startsAt, tz)} ${b.customer?.name ?? "Cliente"}, ${b.service?.name ?? ""}${cancelled ? ", cancelado" : ""}`}
+                      aria-label={`${formatTime(b.startsAt, tz)} ${b.customer?.name ?? "Cliente"}, ${b.service?.name ?? ""}${cancelled ? ", cancelado" : awaitingPayment ? ", seña pendiente" : ""}`}
                       className={clsx(
                         "absolute inset-x-1 z-10 overflow-hidden rounded-md border-l-4 px-1.5 py-0.5 text-left text-xs shadow-sm transition hover:z-30 hover:shadow-md",
                         cancelled
                           ? "border-slate-300 bg-slate-100 text-slate-400 line-through"
-                          : past
-                            ? "border-brand-300 bg-brand-50 text-slate-500"
-                            : "border-brand-600 bg-brand-100 text-brand-900",
+                          : awaitingPayment
+                            ? "border-dashed border-amber-500 bg-amber-50 text-amber-900"
+                            : past
+                              ? "border-brand-300 bg-brand-50 text-slate-500"
+                              : "border-brand-600 bg-brand-100 text-brand-900",
                       )}
                       style={{ top: toPx(start) + 1, height: Math.max(height - 2, 18) }}
                     >

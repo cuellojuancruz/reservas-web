@@ -7,6 +7,7 @@ import { ApiError, type Business, type Service } from "../api/client";
 import { useAvailability, useBusiness, useCreateBooking } from "../api/queries";
 import { useAuth } from "../auth/useAuth";
 import { Button, Card, EmptyState, ErrorBox, Skeleton, Spinner } from "../components/ui";
+import { browser } from "../lib/browser";
 import { dayParts, formatDuration, formatPrice, formatTime, nextDays } from "../lib/format";
 
 const DAYS_AHEAD = 14;
@@ -145,7 +146,12 @@ function ServicePicker({
                 {formatDuration(s.durationMin)}
               </span>
             </span>
-            <span className="font-semibold text-slate-900">{formatPrice(s.priceCents)}</span>
+            <span className="text-right">
+              <span className="block font-semibold text-slate-900">{formatPrice(s.priceCents)}</span>
+              {s.depositCents != null && (
+                <span className="block text-xs text-slate-500">Seña {formatPrice(s.depositCents)}</span>
+              )}
+            </span>
           </label>
         ))}
       </div>
@@ -274,6 +280,7 @@ function Summary({
   const navigate = useNavigate();
   const location = useLocation();
   const createBooking = useCreateBooking();
+  const deposit = service.depositCents;
 
   // Una Idempotency-Key por intento de reserva: si el usuario hace doble click o la
   // red reintenta, la API devuelve la misma reserva en vez de crear dos.
@@ -289,11 +296,18 @@ function Summary({
       return;
     }
     try {
-      await createBooking.mutateAsync({
+      const booking = await createBooking.mutateAsync({
         serviceId: service.id,
         startsAt: slot,
         idempotencyKey: idempotencyKey.current,
       });
+      // Con seña, el horario queda retenido y se sigue en el checkout (Mercado Pago o el
+      // simulado de la demo), que vuelve a /mis-reservas con el resultado.
+      if (booking.deposit?.status === "PENDING" && booking.deposit.checkoutUrl) {
+        toast.success("Horario retenido", { description: "Te llevamos a pagar la seña…" });
+        browser.redirect(booking.deposit.checkoutUrl);
+        return;
+      }
       toast.success("¡Turno reservado!", {
         description: `${service.name} · ${dayParts(date).long} a las ${formatTime(slot, business.timezone)}`,
       });
@@ -327,10 +341,17 @@ function Summary({
               label="Total"
               value={<span className="text-base font-semibold">{formatPrice(service.priceCents)}</span>}
             />
+            {deposit != null && <Row label="Seña a pagar ahora" value={formatPrice(deposit)} />}
           </div>
         </dl>
+        {deposit != null && (
+          <p className="rounded-lg bg-slate-50 p-3 text-xs text-slate-600">
+            Para confirmar el turno se paga una seña. Al reservar, el horario queda retenido unos minutos mientras
+            pagás. Si cancelás con al menos 24 h de anticipación, te la devolvemos.
+          </p>
+        )}
         <Button className="w-full" disabled={!slot} loading={createBooking.isPending} onClick={confirm}>
-          {user ? "Confirmar reserva" : "Ingresá para reservar"}
+          {!user ? "Ingresá para reservar" : deposit != null ? "Reservar y pagar seña" : "Confirmar reserva"}
         </Button>
       </Card>
     </aside>

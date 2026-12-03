@@ -1,21 +1,37 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { clsx } from "clsx";
 import { Plus } from "lucide-react";
+import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
-import type { OwnedBusiness } from "../../api/client";
+import type { OwnedBusiness, Service } from "../../api/client";
 import { useCreateService, useUpdateService } from "../../api/queries";
 import { Button, Card, EmptyState, Field, Input } from "../../components/ui";
 import { formatDuration, formatPrice } from "../../lib/format";
 
 const DURATIONS = [15, 30, 45, 60, 90, 120];
 
-const schema = z.object({
-  name: z.string().trim().min(1, "Ingresá un nombre").max(100),
-  durationMin: z.coerce.number<string>().int().min(5),
-  price: z.coerce.number<string>("Ingresá un precio").min(0, "No puede ser negativo"),
-});
+/** "" = sin seña. */
+const depositField = z
+  .string()
+  .trim()
+  .refine((v) => v === "" || Number(v) > 0, "Tiene que ser mayor a 0");
+
+const schema = z
+  .object({
+    name: z.string().trim().min(1, "Ingresá un nombre").max(100),
+    durationMin: z.coerce.number<string>().int().min(5),
+    price: z.coerce.number<string>("Ingresá un precio").min(0, "No puede ser negativo"),
+    deposit: depositField,
+  })
+  .refine((v) => v.deposit === "" || Number(v.deposit) <= v.price, {
+    message: "No puede superar el precio",
+    path: ["deposit"],
+  });
+
+// El usuario escribe pesos; la API trabaja en centavos.
+const toCents = (pesos: number) => Math.round(pesos * 100);
 
 export function ServicesTab({ business }: { business: OwnedBusiness }) {
   const create = useCreateService(business.id);
@@ -23,16 +39,20 @@ export function ServicesTab({ business }: { business: OwnedBusiness }) {
 
   const form = useForm({
     resolver: zodResolver(schema),
-    defaultValues: { name: "", durationMin: "30", price: "" },
+    defaultValues: { name: "", durationMin: "30", price: "", deposit: "" },
   });
   const { errors, isSubmitting } = form.formState;
 
-  const onSubmit = form.handleSubmit(async ({ name, durationMin, price }) => {
+  const onSubmit = form.handleSubmit(async ({ name, durationMin, price, deposit }) => {
     try {
-      // El usuario escribe pesos; la API trabaja en centavos.
-      await create.mutateAsync({ name, durationMin, priceCents: Math.round(price * 100) });
+      await create.mutateAsync({
+        name,
+        durationMin,
+        priceCents: toCents(price),
+        depositCents: deposit === "" ? null : toCents(Number(deposit)),
+      });
       toast.success(`Servicio "${name}" agregado`);
-      form.reset({ name: "", durationMin: String(durationMin), price: "" });
+      form.reset({ name: "", durationMin: String(durationMin), price: "", deposit: "" });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "No se pudo crear el servicio");
     }
@@ -55,6 +75,7 @@ export function ServicesTab({ business }: { business: OwnedBusiness }) {
                   <p className="text-sm text-slate-500">
                     {formatDuration(s.durationMin)} · {formatPrice(s.priceCents)}
                   </p>
+                  <DepositEditor service={s} businessId={business.id} />
                 </div>
                 <label className="flex cursor-pointer items-center gap-2 text-sm text-slate-600">
                   {s.active ? "Visible" : "Oculto"}
@@ -126,11 +147,101 @@ export function ServicesTab({ business }: { business: OwnedBusiness }) {
               {...form.register("price")}
             />
           </Field>
+          <Field label="Seña (opcional)" htmlFor="svc-deposit" error={errors.deposit?.message}>
+            <Input
+              id="svc-deposit"
+              type="number"
+              inputMode="decimal"
+              min={0}
+              step={100}
+              placeholder="Sin seña"
+              invalid={!!errors.deposit}
+              aria-describedby="svc-deposit-help"
+              {...form.register("deposit")}
+            />
+          </Field>
+          <p id="svc-deposit-help" className="-mt-2 text-xs text-slate-500">
+            Si la cargás, el cliente la paga con Mercado Pago al reservar y el turno se confirma cuando se acredita.
+          </p>
           <Button type="submit" className="w-full" loading={isSubmitting}>
             <Plus className="size-4" aria-hidden /> Agregar
           </Button>
         </form>
       </Card>
     </div>
+  );
+}
+
+/** Muestra la seña del servicio y permite cambiarla o quitarla en el lugar. */
+function DepositEditor({ service, businessId }: { service: Service; businessId: string }) {
+  const update = useUpdateService(businessId);
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  const save = (depositCents: number | null) =>
+    update.mutate(
+      { serviceId: service.id, depositCents },
+      {
+        onSuccess: () => {
+          setEditing(false);
+          toast.success(depositCents ? "Seña actualizada" : "Seña quitada");
+        },
+        onError: (err) => toast.error(err.message),
+      },
+    );
+
+  if (!editing) {
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          setValue(service.depositCents != null ? String(service.depositCents / 100) : "");
+          setError(null);
+          setEditing(true);
+        }}
+        className="mt-1 text-xs text-brand-600 hover:underline"
+      >
+        {service.depositCents != null ? `Seña ${formatPrice(service.depositCents)} · cambiar` : "Pedir seña"}
+      </button>
+    );
+  }
+
+  return (
+    <form
+      className="mt-2 flex flex-wrap items-center gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const pesos = Number(value);
+        if (!(pesos > 0)) return setError("Tiene que ser mayor a 0");
+        if (toCents(pesos) > service.priceCents) return setError("No puede superar el precio");
+        save(toCents(pesos));
+      }}
+    >
+      <Input
+        type="number"
+        inputMode="decimal"
+        min={0}
+        step={100}
+        autoFocus
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        aria-label={`Seña de ${service.name} en pesos`}
+        invalid={!!error}
+        className="w-28"
+      />
+      <Button type="submit" loading={update.isPending}>
+        Guardar
+      </Button>
+      {service.depositCents != null && (
+        <Button type="button" variant="ghost" onClick={() => save(null)}>
+          Quitar
+        </Button>
+      )}
+      <Button type="button" variant="ghost" onClick={() => setEditing(false)}>
+        Cancelar
+      </Button>
+      {error && <p className="w-full text-xs text-red-600">{error}</p>}
+    </form>
   );
 }

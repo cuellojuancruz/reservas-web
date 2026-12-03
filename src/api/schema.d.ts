@@ -295,6 +295,7 @@ export interface paths {
                                     name: string;
                                     durationMin: number;
                                     priceCents: number;
+                                    depositCents: number | null;
                                     active: boolean;
                                 }[];
                                 rules: {
@@ -351,6 +352,7 @@ export interface paths {
                                 name: string;
                                 durationMin: number;
                                 priceCents: number;
+                                depositCents: number | null;
                                 active: boolean;
                             }[];
                             rules: {
@@ -396,6 +398,7 @@ export interface paths {
                         name: string;
                         durationMin: number;
                         priceCents: number;
+                        depositCents?: number | null;
                     };
                 };
             };
@@ -411,6 +414,7 @@ export interface paths {
                             name: string;
                             durationMin: number;
                             priceCents: number;
+                            depositCents: number | null;
                             active: boolean;
                         };
                     };
@@ -456,6 +460,7 @@ export interface paths {
                         name?: string;
                         durationMin?: number;
                         priceCents?: number;
+                        depositCents?: number | null;
                         active?: boolean;
                     };
                 };
@@ -472,6 +477,7 @@ export interface paths {
                             name: string;
                             durationMin: number;
                             priceCents: number;
+                            depositCents: number | null;
                             active: boolean;
                         };
                     };
@@ -546,7 +552,7 @@ export interface paths {
                 query?: {
                     from?: string;
                     to?: string;
-                    status?: "CONFIRMED" | "CANCELLED";
+                    status?: "PENDING_PAYMENT" | "CONFIRMED" | "CANCELLED" | "EXPIRED";
                 };
                 header?: never;
                 path: {
@@ -571,9 +577,16 @@ export interface paths {
                                 startsAt: string;
                                 endsAt: string;
                                 /** @enum {string} */
-                                status: "CONFIRMED" | "CANCELLED";
+                                status: "PENDING_PAYMENT" | "CONFIRMED" | "CANCELLED" | "EXPIRED";
                                 createdAt: string;
                                 cancelledAt: string | null;
+                                deposit: {
+                                    amountCents: number;
+                                    /** @enum {string} */
+                                    status: "PENDING" | "PAID" | "REFUNDED" | "RETAINED" | "UNPAID";
+                                    expiresAt: string | null;
+                                    checkoutUrl: string | null;
+                                } | null;
                                 service?: {
                                     name: string;
                                     durationMin: number;
@@ -657,6 +670,8 @@ export interface paths {
         /**
          * Reservar un turno
          * @description Enviá un header `Idempotency-Key` (UUID) para poder reintentar sin crear reservas duplicadas. Si el horario ya está ocupado responde 409 SLOT_TAKEN.
+         *
+         *     Si el servicio pide seña, la reserva queda `PENDING_PAYMENT`: el horario se retiene unos minutos y `deposit.checkoutUrl` lleva al checkout para pagarla. Cuando el pago se aprueba pasa a `CONFIRMED`; si no se paga a tiempo, a `EXPIRED`.
          */
         post: {
             parameters: {
@@ -692,9 +707,16 @@ export interface paths {
                             startsAt: string;
                             endsAt: string;
                             /** @enum {string} */
-                            status: "CONFIRMED" | "CANCELLED";
+                            status: "PENDING_PAYMENT" | "CONFIRMED" | "CANCELLED" | "EXPIRED";
                             createdAt: string;
                             cancelledAt: string | null;
+                            deposit: {
+                                amountCents: number;
+                                /** @enum {string} */
+                                status: "PENDING" | "PAID" | "REFUNDED" | "RETAINED" | "UNPAID";
+                                expiresAt: string | null;
+                                checkoutUrl: string | null;
+                            } | null;
                             service?: {
                                 name: string;
                                 durationMin: number;
@@ -726,9 +748,16 @@ export interface paths {
                             startsAt: string;
                             endsAt: string;
                             /** @enum {string} */
-                            status: "CONFIRMED" | "CANCELLED";
+                            status: "PENDING_PAYMENT" | "CONFIRMED" | "CANCELLED" | "EXPIRED";
                             createdAt: string;
                             cancelledAt: string | null;
+                            deposit: {
+                                amountCents: number;
+                                /** @enum {string} */
+                                status: "PENDING" | "PAID" | "REFUNDED" | "RETAINED" | "UNPAID";
+                                expiresAt: string | null;
+                                checkoutUrl: string | null;
+                            } | null;
                             service?: {
                                 name: string;
                                 durationMin: number;
@@ -786,9 +815,16 @@ export interface paths {
                                 startsAt: string;
                                 endsAt: string;
                                 /** @enum {string} */
-                                status: "CONFIRMED" | "CANCELLED";
+                                status: "PENDING_PAYMENT" | "CONFIRMED" | "CANCELLED" | "EXPIRED";
                                 createdAt: string;
                                 cancelledAt: string | null;
+                                deposit: {
+                                    amountCents: number;
+                                    /** @enum {string} */
+                                    status: "PENDING" | "PAID" | "REFUNDED" | "RETAINED" | "UNPAID";
+                                    expiresAt: string | null;
+                                    checkoutUrl: string | null;
+                                } | null;
                                 service?: {
                                     name: string;
                                     durationMin: number;
@@ -817,6 +853,79 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/bookings/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ver una reserva (cliente, dueño del negocio o admin)
+         * @description Útil para consultar si ya se acreditó la seña después de volver del checkout.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            id: string;
+                            businessId: string;
+                            serviceId: string;
+                            customerId: string;
+                            startsAt: string;
+                            endsAt: string;
+                            /** @enum {string} */
+                            status: "PENDING_PAYMENT" | "CONFIRMED" | "CANCELLED" | "EXPIRED";
+                            createdAt: string;
+                            cancelledAt: string | null;
+                            deposit: {
+                                amountCents: number;
+                                /** @enum {string} */
+                                status: "PENDING" | "PAID" | "REFUNDED" | "RETAINED" | "UNPAID";
+                                expiresAt: string | null;
+                                checkoutUrl: string | null;
+                            } | null;
+                            service?: {
+                                name: string;
+                                durationMin: number;
+                                priceCents: number;
+                            };
+                            business?: {
+                                name: string;
+                                slug: string;
+                                timezone: string;
+                            };
+                            customer?: {
+                                name: string;
+                                email: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/bookings/{id}/cancel": {
         parameters: {
             query?: never;
@@ -826,7 +935,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Cancelar una reserva (cliente, dueño del negocio o admin) */
+        /**
+         * Cancelar una reserva (cliente, dueño del negocio o admin)
+         * @description Si la seña estaba pagada: se devuelve siempre que cancela el negocio, y cuando cancela el cliente con al menos 24 h de anticipación. Si el cliente cancela con menos, el negocio la retiene.
+         */
         post: {
             parameters: {
                 query?: never;
@@ -852,9 +964,16 @@ export interface paths {
                             startsAt: string;
                             endsAt: string;
                             /** @enum {string} */
-                            status: "CONFIRMED" | "CANCELLED";
+                            status: "PENDING_PAYMENT" | "CONFIRMED" | "CANCELLED" | "EXPIRED";
                             createdAt: string;
                             cancelledAt: string | null;
+                            deposit: {
+                                amountCents: number;
+                                /** @enum {string} */
+                                status: "PENDING" | "PAID" | "REFUNDED" | "RETAINED" | "UNPAID";
+                                expiresAt: string | null;
+                                checkoutUrl: string | null;
+                            } | null;
                             service?: {
                                 name: string;
                                 durationMin: number;
@@ -869,6 +988,51 @@ export interface paths {
                                 name: string;
                                 email: string;
                             };
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/webhooks/mercadopago": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Webhook de Mercado Pago (notificaciones de pagos)
+         * @description Requiere firma válida en `x-signature`. Solo procesa notificaciones de tipo `payment`.
+         */
+        post: {
+            parameters: {
+                query?: {
+                    "data.id"?: string;
+                    type?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            received: boolean;
+                            outcome?: string;
                         };
                     };
                 };

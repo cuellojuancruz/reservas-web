@@ -1,8 +1,9 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { describe, expect, it } from "vitest";
-import { API, SLOTS, server } from "../test/server";
+import { describe, expect, it, vi } from "vitest";
+import { browser } from "../lib/browser";
+import { API, SLOTS, business, server } from "../test/server";
 import { renderRoutes } from "../test/render";
 import { BusinessPage } from "./BusinessPage";
 
@@ -57,6 +58,7 @@ describe("BusinessPage", () => {
             status: "CONFIRMED",
             createdAt: new Date().toISOString(),
             cancelledAt: null,
+            deposit: null,
           },
           { status: 201 },
         );
@@ -96,5 +98,45 @@ describe("BusinessPage", () => {
     expect(await screen.findByText("Alguien acaba de reservar ese horario")).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole("radio", { name: "10:00" })).not.toBeInTheDocument());
     expect(screen.getByRole("button", { name: "Confirmar reserva" })).toBeDisabled();
+  });
+
+  it("con seña, retiene el horario y lleva al checkout para pagarla", async () => {
+    login();
+    const checkoutUrl = "https://www.mercadopago.com.ar/checkout/v1/redirect?pref_id=123";
+    server.use(
+      http.get(`${API}/businesses/:slug`, () =>
+        HttpResponse.json({
+          ...business,
+          services: [{ ...business.services[0], depositCents: 300_000 }],
+        }),
+      ),
+      http.post(`${API}/bookings`, () =>
+        HttpResponse.json(
+          {
+            id: "bk1",
+            businessId: "b1",
+            serviceId: "s1",
+            customerId: "u1",
+            startsAt: SLOTS[0],
+            endsAt: SLOTS[1],
+            status: "PENDING_PAYMENT",
+            createdAt: new Date().toISOString(),
+            cancelledAt: null,
+            deposit: { amountCents: 300_000, status: "PENDING", expiresAt: new Date().toISOString(), checkoutUrl },
+          },
+          { status: 201 },
+        ),
+      ),
+    );
+    const redirect = vi.spyOn(browser, "redirect").mockImplementation(() => {});
+    const user = userEvent.setup();
+    renderRoutes(routes, "/n/barberia-test");
+
+    expect(await screen.findByText("Seña a pagar ahora")).toBeInTheDocument();
+    await user.click(await screen.findByRole("radio", { name: "10:00" }));
+    await user.click(screen.getByRole("button", { name: "Reservar y pagar seña" }));
+
+    await waitFor(() => expect(redirect).toHaveBeenCalledWith(checkoutUrl));
+    redirect.mockRestore();
   });
 });

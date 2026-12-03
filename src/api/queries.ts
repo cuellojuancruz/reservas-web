@@ -9,6 +9,7 @@ export const keys = {
   availability: (serviceId: string, date: string) => ["availability", serviceId, date] as const,
   availabilityAll: ["availability"] as const,
   myBookings: ["my-bookings"] as const,
+  booking: (id: string) => ["booking", id] as const,
   myBusinesses: ["my-businesses"] as const,
   agenda: (businessId: string) => ["agenda", businessId] as const,
 };
@@ -77,6 +78,19 @@ export function useMyBookings(enabled = true) {
 }
 
 /**
+ * Una reserva puntual. Al volver del checkout la seña puede tardar unos segundos en
+ * acreditarse (llega por webhook): mientras siga pendiente se consulta cada 3 s.
+ */
+export function useBooking(id: string | null) {
+  return useQuery({
+    queryKey: keys.booking(id ?? ""),
+    queryFn: () => unwrap(api.GET("/bookings/{id}", { params: { path: { id: id! } } })),
+    enabled: Boolean(id),
+    refetchInterval: (q) => (q.state.data?.status === "PENDING_PAYMENT" ? 3_000 : false),
+  });
+}
+
+/**
  * Cancelación con actualización optimista: la reserva se marca como cancelada
  * al instante y, si la API falla, se vuelve al estado anterior.
  */
@@ -135,7 +149,7 @@ export function useCreateBusiness() {
 export function useCreateService(businessId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: { name: string; durationMin: number; priceCents: number }) =>
+    mutationFn: (body: { name: string; durationMin: number; priceCents: number; depositCents?: number | null }) =>
       unwrap(api.POST("/businesses/{id}/services", { params: { path: { id: businessId } }, body })),
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.myBusinesses }),
   });
@@ -152,6 +166,7 @@ export function useUpdateService(businessId: string) {
       name?: string;
       durationMin?: number;
       priceCents?: number;
+      depositCents?: number | null;
       active?: boolean;
     }) =>
       unwrap(

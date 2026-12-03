@@ -1,4 +1,4 @@
-import { Clock, Mail, Scissors, X } from "lucide-react";
+import { Clock, Mail, Scissors, Wallet, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { toast } from "sonner";
 import type { Booking } from "../../api/client";
@@ -6,6 +6,7 @@ import { useCancelBooking } from "../../api/queries";
 import { Badge, Button } from "../../components/ui";
 import { formatLongDate, formatPrice, formatTime } from "../../lib/format";
 import { useNow } from "../../lib/useNow";
+import { cancelDepositNotice, depositBadge, displayStatus, isActive } from "../../lib/deposit";
 
 /**
  * Detalle de un turno. Usa <dialog> nativo con showModal(): el navegador se
@@ -34,10 +35,15 @@ export function BookingDialog({
   }, [booking]);
 
   const b = booking;
-  const cancellable = b && b.status === "CONFIRMED" && Date.parse(b.startsAt) > now;
+  const status = b ? displayStatus(b, now) : null;
+  const cancellable = b && isActive(b, now) && Date.parse(b.startsAt) > now;
+  const deposit = b ? depositBadge(b, now) : null;
 
   const onCancel = () => {
-    if (!b || !window.confirm(`¿Cancelar el turno de ${b.customer?.name ?? "este cliente"}?`)) return;
+    if (!b) return;
+    const notice = cancelDepositNotice(b, Date.now(), "business");
+    const question = `¿Cancelar el turno de ${b.customer?.name ?? "este cliente"}?`;
+    if (!window.confirm([question, notice].filter(Boolean).join("\n\n"))) return;
     cancel.mutate(b.id, {
       onSuccess: () => {
         toast.success("Turno cancelado");
@@ -94,6 +100,17 @@ export function BookingDialog({
                 </dd>
               </div>
             )}
+            {b.deposit && (
+              <div className="flex items-center gap-3">
+                <dt>
+                  <Wallet className="size-4 text-slate-400" aria-label="Seña" />
+                </dt>
+                <dd className="flex items-center gap-2">
+                  Seña {formatPrice(b.deposit.amountCents)}
+                  {deposit && <Badge tone={deposit.tone}>{deposit.text}</Badge>}
+                </dd>
+              </div>
+            )}
             {b.customer && (
               <div className="flex items-center gap-3">
                 <dt>
@@ -109,8 +126,12 @@ export function BookingDialog({
           </dl>
 
           <div className="flex items-center justify-between border-t border-slate-100 pt-4">
-            {b.status === "CANCELLED" ? (
+            {status === "CANCELLED" ? (
               <Badge tone="red">Cancelado</Badge>
+            ) : status === "EXPIRED" ? (
+              <Badge tone="red">Vencido sin pagar</Badge>
+            ) : cancellable && status === "PENDING_PAYMENT" ? (
+              <Badge tone="amber">Esperando la seña</Badge>
             ) : cancellable ? (
               <Badge tone="green">Confirmado</Badge>
             ) : (
