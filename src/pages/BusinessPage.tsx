@@ -1,7 +1,7 @@
 import { clsx } from "clsx";
 import { CalendarX, Clock, Globe } from "lucide-react";
 import { useEffect, useMemo, useRef, type ReactNode } from "react";
-import { useLocation, useNavigate, useParams, useSearchParams } from "react-router";
+import { useLocation, useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
 import { ApiError, type Business, type Service } from "../api/client";
 import { useAvailability, useBusiness, useCreateBooking } from "../api/queries";
@@ -9,6 +9,7 @@ import { useAuth } from "../auth/useAuth";
 import { Button, Card, EmptyState, ErrorBox, Skeleton, Spinner } from "../components/ui";
 import { browser } from "../lib/browser";
 import { dayParts, formatDuration, formatPrice, formatTime, nextDays } from "../lib/format";
+import { useSearchParamsPatch } from "../lib/useSearchParamsPatch";
 
 const DAYS_AHEAD = 14;
 
@@ -34,7 +35,7 @@ export function BusinessPage() {
 }
 
 function BookingFlow({ business }: { business: Business }) {
-  const [params, setParams] = useSearchParams();
+  const [params, update] = useSearchParamsPatch();
   const tz = business.timezone;
 
   const days = useMemo(() => nextDays(DAYS_AHEAD, tz), [tz]);
@@ -44,19 +45,6 @@ function BookingFlow({ business }: { business: Business }) {
   const service = business.services.find((s) => s.id === params.get("servicio")) ?? business.services[0];
   const date = params.get("fecha") ?? days.find(isOpen) ?? days[0]!;
   const slot = params.get("hora");
-
-  const update = (patch: Record<string, string | null>) =>
-    setParams(
-      (prev) => {
-        const next = new URLSearchParams(prev);
-        for (const [k, v] of Object.entries(patch)) {
-          if (v === null) next.delete(k);
-          else next.set(k, v);
-        }
-        return next;
-      },
-      { replace: true },
-    );
 
   const browserTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
 

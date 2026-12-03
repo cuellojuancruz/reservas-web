@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { CalendarPlus, CheckCircle2, CircleAlert, Loader2, X } from "lucide-react";
 import { useEffect, type ReactNode } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link } from "react-router";
 import { toast } from "sonner";
 import type { Booking } from "../api/client";
 import { keys, useBooking, useCancelBooking, useMyBookings } from "../api/queries";
@@ -9,6 +9,7 @@ import { Badge, Button, EmptyState, ErrorBox, Skeleton } from "../components/ui"
 import { cancelDepositNotice, depositBadge, displayStatus, isActive, minutesToPay } from "../lib/deposit";
 import { formatLongDate, formatPrice, formatTime } from "../lib/format";
 import { useNow } from "../lib/useNow";
+import { useSearchParamsPatch } from "../lib/useSearchParamsPatch";
 
 export function MyBookingsPage() {
   const bookings = useMyBookings();
@@ -160,7 +161,7 @@ function BookingItem({ booking: b, now, onCancel }: { booking: Booking; now: num
  * prueba nada: el estado real se consulta a la API, que lo conoce por el webhook.
  */
 function PaymentReturn() {
-  const [params, setParams] = useSearchParams();
+  const [params, update] = useSearchParamsPatch();
   const id = params.get("reserva");
   const result = params.get("pago");
   const booking = useBooking(id);
@@ -174,16 +175,7 @@ function PaymentReturn() {
 
   if (!id || !result) return null;
 
-  const dismiss = () =>
-    setParams(
-      (prev) => {
-        const next = new URLSearchParams(prev);
-        next.delete("reserva");
-        next.delete("pago");
-        return next;
-      },
-      { replace: true },
-    );
+  const dismiss = () => update({ reserva: null, pago: null });
 
   const b = booking.data;
   let content: ReactNode;

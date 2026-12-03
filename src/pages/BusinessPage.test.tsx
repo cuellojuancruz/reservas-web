@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
@@ -26,6 +26,25 @@ describe("BusinessPage", () => {
     const slots = within(await screen.findByRole("radiogroup", { name: "Horario" })).getAllByRole("radio");
     // 13:00Z y 13:30Z se muestran como 10:00 y 10:30 (Buenos Aires, UTC-3), sin importar la zona del navegador.
     expect(slots.map((s) => s.textContent)).toEqual(["10:00", "10:30"]);
+  });
+
+  it("elegir servicio y día seguidos conserva los dos en la URL", async () => {
+    const { router } = renderRoutes(routes, "/n/barberia-test");
+    const service = await screen.findByRole("radio", { name: /Corte \+ barba/ });
+    const days = within(screen.getByRole("radiogroup", { name: "Día" })).getAllByRole("radio");
+
+    // Dos clics antes de que React vuelva a renderizar (un solo act): el segundo no debe
+    // pisar al primero. Pasaba en el navegador con clics rápidos.
+    act(() => {
+      service.click();
+      days[2]!.click();
+    });
+
+    await waitFor(() => {
+      const params = new URLSearchParams(router.state.location.search);
+      expect(params.get("servicio")).toBe("s2");
+      expect(params.get("fecha")).not.toBeNull();
+    });
   });
 
   it("sin sesión, reservar manda al login conservando la selección", async () => {

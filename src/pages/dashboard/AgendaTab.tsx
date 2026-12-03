@@ -1,7 +1,7 @@
 import { clsx } from "clsx";
 import { CalendarRange, List } from "lucide-react";
-import { useSearchParams } from "react-router";
 import type { OwnedBusiness } from "../../api/client";
+import { useSearchParamsPatch } from "../../lib/useSearchParamsPatch";
 import { ListView } from "./ListView";
 import { WeekView } from "./WeekView";
 
@@ -17,7 +17,7 @@ const defaultView = (): View =>
   typeof window !== "undefined" && window.matchMedia?.("(min-width: 768px)").matches ? "semana" : "lista";
 
 export function AgendaTab({ business }: { business: OwnedBusiness }) {
-  const [params, setParams] = useSearchParams();
+  const [params, update] = useSearchParamsPatch();
   const param = params.get("vista");
   const view: View = param === "semana" || param === "lista" ? param : defaultView();
 
@@ -30,16 +30,7 @@ export function AgendaTab({ business }: { business: OwnedBusiness }) {
             type="button"
             role="radio"
             aria-checked={view === id}
-            onClick={() =>
-              setParams(
-                (prev) => {
-                  const next = new URLSearchParams(prev);
-                  next.set("vista", id);
-                  return next;
-                },
-                { replace: true },
-              )
-            }
+            onClick={() => update({ vista: id })}
             className={clsx(
               "flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition",
               view === id ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-700",
